@@ -1,5 +1,3 @@
-# Examples
-
 Common configuration patterns for different use cases.
 
 ## Directory Structure Overview

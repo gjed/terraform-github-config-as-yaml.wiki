@@ -1,5 +1,3 @@
-# Customization Guide
-
 How to extend and customize the template for your needs.
 
 ## Adding New Repository Settings

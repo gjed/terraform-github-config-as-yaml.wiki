@@ -1,10 +1,9 @@
-# Configuration Reference
-
 Complete reference for all configuration options.
 
 ## File Structure
 
-Configuration uses a **mandatory directory structure** for repositories, groups, and rulesets. Each directory can contain multiple `.yml` files that are loaded and merged alphabetically.
+Configuration uses a **mandatory directory structure** for repositories, groups, and rulesets.
+Each directory can contain multiple `.yml` files that are loaded and merged alphabetically.
 
 ```text
 config/

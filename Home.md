@@ -1,5 +1,3 @@
-# GitHub Organization Terraform Template
-
 Manage your GitHub organization's repositories as code using Terraform and YAML configuration.
 
 ## Quick Navigation
