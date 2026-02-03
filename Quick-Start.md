@@ -1,5 +1,3 @@
-# Quick Start Guide
-
 This guide walks you through setting up the GitHub Organization Terraform Template.
 
 ## Prerequisites
