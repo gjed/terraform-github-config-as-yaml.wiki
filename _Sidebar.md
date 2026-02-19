@@ -9,6 +9,7 @@
 - [[Examples]]
 
 **Advanced**
+- [[Using-as-a-Module]]
 - [[Customization]]
 - [[Troubleshooting]]
 
