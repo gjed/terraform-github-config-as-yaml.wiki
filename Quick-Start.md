@@ -1,4 +1,4 @@
-This guide walks you through setting up the GitHub Organization Terraform Template.
+This guide walks you through setting up GitHub As YAML.
 
 ## Prerequisites
 
@@ -11,7 +11,7 @@ This guide walks you through setting up the GitHub Organization Terraform Templa
 ### Option A: Use GitHub Template
 
 1. Click "Use this template" on the repository page
-2. Name your new repository (e.g., `github-configs`)
+2. Name your new repository (e.g., `github-as-yaml`)
 3. Clone your new repository locally
 
 ### Option B: Fork the Repository

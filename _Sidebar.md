@@ -15,4 +15,4 @@
 
 ---
 
-[View on GitHub](https://github.com/gjed/github-configs-template)
+[View on GitHub](https://github.com/gjed/github-as-yaml)

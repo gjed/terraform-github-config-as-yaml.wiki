@@ -21,7 +21,7 @@ provider "github" {
 }
 
 module "github_org" {
-  source      = "github.com/gjed/github-configs-template//terraform?ref=v1.0.0"
+  source      = "github.com/gjed/github-as-yaml//terraform?ref=v1.0.0"
   config_path = "${path.root}/config"
 }
 ```
