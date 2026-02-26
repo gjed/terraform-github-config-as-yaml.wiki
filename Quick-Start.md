@@ -11,7 +11,7 @@ This guide walks you through setting up GitHub As YAML.
 ### Option A: Use GitHub Template
 
 1. Click "Use this template" on the repository page
-2. Name your new repository (e.g., `github-as-yaml`)
+2. Name your new repository (e.g., `my-github-config`)
 3. Clone your new repository locally
 
 ### Option B: Fork the Repository

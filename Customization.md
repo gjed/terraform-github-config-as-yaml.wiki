@@ -170,7 +170,7 @@ terraform {
   cloud {
     organization = "your-org"
     workspaces {
-      name = "github-as-yaml"
+      name = "terraform-github-config-as-yaml"
     }
   }
 }

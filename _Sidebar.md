@@ -15,4 +15,4 @@
 
 ---
 
-[View on GitHub](https://github.com/gjed/github-as-yaml)
+[View on GitHub](https://github.com/gjed/terraform-github-config-as-yaml)
