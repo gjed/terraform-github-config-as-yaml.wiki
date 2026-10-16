@@ -1,80 +1,106 @@
-This guide walks you through setting up GitHub As YAML.
+This guide walks you through setting up GitHub As YAML as a Terraform module in your own repository.
 
 ## Prerequisites
 
-- [Terraform](https://www.terraform.io/downloads.html) >= 1.0
-- GitHub account with organization or personal account
-- GitHub Personal Access Token
+- [Terraform](https://www.terraform.io/downloads.html) >= 1.5
+- A GitHub organization or personal account
+- A GitHub Personal Access Token
 
-## Step 1: Create Your Repository
+## Step 1: Create Your Config Repository
 
-### Option A: Use GitHub Template
+Copy the consumer example into a new repository:
 
-1. Click "Use this template" on the repository page
-2. Name your new repository (e.g., `my-github-config`)
-3. Clone your new repository locally
+```bash
+git clone https://github.com/gjed/terraform-github-config-as-yaml.git
+cp -r terraform-github-config-as-yaml/examples/consumer my-github-config
+cd my-github-config
+git init
+```
 
-### Option B: Fork the Repository
+The example contains:
 
-1. Fork this repository
-2. Clone your fork locally
+```text
+my-github-config/
+├── main.tf                 # Provider block + module call
+├── outputs.tf              # Pass-through of module outputs
+├── backend.tf.example      # Remote state templates
+└── config/
+    ├── config.yml          # Organization name and subscription tier
+    ├── group/base.yml      # Shared settings
+    ├── repository/example.yml
+    ├── ruleset/            # Ruleset definitions (empty by default)
+    └── team/engineering.yml
+```
 
-## Step 2: Create GitHub Token
+## Step 2: Create a GitHub Token
 
 1. Go to [GitHub Settings > Developer settings > Personal access tokens](https://github.com/settings/tokens)
-2. Click "Generate new token (classic)"
-3. Select scopes:
+1. Click "Generate new token (classic)"
+1. Select scopes:
    - `repo` - Full control of private repositories
    - `admin:org` - Full control of orgs and teams
-   - `delete_repo` - Delete repositories (optional)
-4. Copy the token
+1. Copy the token
+
+For organization settings, teams, and organization rulesets, the token owner needs organization owner permissions.
 
 ## Step 3: Configure Environment
 
-Create a `.env` file (never commit this):
-
-```bash
-cp .env.example .env
-# Edit .env and add your token
-```
-
-Or export directly:
+Export the token. Never commit it:
 
 ```bash
 export GITHUB_TOKEN="ghp_your_token_here"
 ```
 
-## Step 4: Configure Your Organization
+## Step 4: Point the Provider at Your Organization
+
+Edit `main.tf`. The provider `owner` must be set here, because provider configuration is evaluated before the module reads
+`config.yml`:
+
+```hcl
+provider "github" {
+  owner = "your-org-name"
+}
+
+module "github_org" {
+  source  = "gjed/config-as-yaml/github"
+  version = "~> 3.0"
+
+  config_path = "${path.root}/config"
+}
+```
+
+`config_path` must be a static string.
+
+## Step 5: Configure Your Organization
 
 Edit `config/config.yml`:
 
 ```yaml
-organization: your-org-name  # Your GitHub org or username
-subscription: free           # Your GitHub plan
+organization: your-org-name   # Must match the provider owner
+subscription: free            # free, pro, team, or enterprise
+# is_organization: false      # Set to false for a personal account (default: true)
 ```
 
-## Step 5: Define Configuration Groups
+## Step 6: Define Configuration Groups
 
-Edit `config/groups.yml` to customize shared settings:
+Edit `config/group/base.yml` (one or more `.yml` files in `config/group/`):
 
 ```yaml
 base:
+  visibility: private
+  has_issues: true
+  delete_branch_on_merge: true
   teams:
-    your-team: push  # Add your teams
+    your-team: push
 
 oss:
   visibility: public
   has_issues: true
-  # ... customize as needed
-
-internal:
-  visibility: private
-  # ... customize as needed
 ```
 
-## Step 6: Add Your Repositories
+## Step 7: Add Your Repositories
 
-Edit `config/repositories.yml`:
+Edit or add files in `config/repository/`. Each top-level key is a repository name, and `groups` is required:
 
 ```yaml
 my-first-repo:
@@ -86,62 +112,74 @@ my-first-repo:
 
 my-private-tool:
   description: "Internal tooling"
-  groups: ["base", "internal"]
+  groups: ["base"]
 ```
 
-## Step 7: Initialize and Apply
+## Step 8: Validate, Initialize, and Plan
+
+Validate the YAML with the script from this repository (it needs Python and PyYAML):
 
 ```bash
-# Initialize Terraform
-make init
-
-# Preview changes (safe - no modifications)
-make plan
-
-# Apply changes (creates/updates repositories)
-make apply
+python /path/to/terraform-github-config-as-yaml/scripts/validate-config.py --config-dir=./config
 ```
 
-## Step 8: Verify
+Then:
+
+```bash
+terraform init
+terraform plan -out=tfplan   # Safe - no modifications
+```
+
+Review the plan before applying. Pay particular attention to visibility changes, destroys, and team permission changes.
+
+## Step 9: Apply
+
+```bash
+terraform apply tfplan
+```
+
+## Step 10: Verify
 
 After applying:
 
 1. Check your GitHub organization for the new repositories
-2. Verify settings match your configuration
-3. Check rulesets are applied (for public repos on free tier)
+1. Verify settings match your configuration
+1. Check the `subscription_warnings`, `skipped_branch_protections`, and `skipped_org_rulesets` outputs for features your
+   plan tier skipped
 
 ## Next Steps
 
 - Read [[Configuration-Reference]] for all available options
-- Read [[Customization]] to extend the template
-- Import existing repos with `./scripts/onboard-repos.sh --list`
-- Set up CI/CD automation (see [[Customization]] for examples)
+- Read [[Using-as-a-Module]] for module inputs, outputs, and remote state
+- Import existing repositories with the onboarding scripts (see [[Using-as-a-Module]])
+- Browse [[Examples]] for common patterns
+- Use `terraform plan -refresh=false` on PR plans for large organizations, and a scheduled full-refresh plan for drift
+  detection
 
 ## Troubleshooting
 
 ### "401 Unauthorized" error
 
 - Verify your `GITHUB_TOKEN` is set correctly
-- Check token has required scopes
-- Ensure token hasn't expired
+- Check the token has the required scopes
+- Ensure the token has not expired
 
 ### "404 Not Found" for organization
 
-- Verify organization name in `config/config.yml`
-- Ensure token has access to the organization
+- Verify `owner` in the `provider "github"` block and `organization` in `config/config.yml`
+- Ensure the token has access to the organization
 
 ### Rulesets not applied to private repos
 
-- This is expected on GitHub Free tier
+- This is expected on the GitHub Free tier
 - Upgrade to Pro/Team for private repo rulesets
 
 ### Repository already exists
 
-For existing repositories, import them:
+Import the existing repository, with the YAML entry already in place:
 
 ```bash
-cd terraform
-terraform import 'module.repositories["repo-name"].github_repository.this' org-name/repo-name
+terraform import 'module.github_org.module.repositories["repo-name"].github_repository.this' repo-name
 ```
 
 See [[Troubleshooting]] for more solutions.
