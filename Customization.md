@@ -1,105 +1,15 @@
-How to extend and customize the template for your needs.
+How to extend the module and tailor your configuration.
 
-## Adding New Repository Settings
-
-To add a new repository setting:
-
-### 1. Add to module variables
-
-Edit `terraform/modules/repository/variables.tf`:
-
-```hcl
-variable "new_setting" {
-  description = "Description of new setting"
-  type        = bool
-  default     = false
-}
-```
-
-### 2. Use in module resource
-
-Edit `terraform/modules/repository/main.tf`:
-
-```hcl
-resource "github_repository" "this" {
-  # ... existing settings
-  new_setting = var.new_setting
-}
-```
-
-### 3. Pass from main module
-
-Edit `terraform/main.tf`:
-
-```hcl
-module "repositories" {
-  # ... existing variables
-  new_setting = each.value.new_setting
-}
-```
-
-### 4. Add to yaml-config.tf
-
-Edit `terraform/yaml-config.tf` in the `repositories` local:
-
-```hcl
-repositories = {
-  for repo_name, repo_config in local.repos_yaml : repo_name => {
-    # ... existing settings
-    new_setting = lookup(repo_config, "new_setting",
-      lookup(local.merged_configs[repo_name], "new_setting", false))
-  }
-}
-```
-
-### 5. Use in YAML
-
-```yaml
-# config/groups.yml
-oss:
-  new_setting: true
-
-# config/repositories.yml
-my-repo:
-  new_setting: true
-```
-
-## Adding New Resources
-
-### Example: Branch Default
-
-To manage default branch settings:
-
-1. Create new resource in module:
-
-```hcl
-# terraform/modules/repository/main.tf
-resource "github_branch_default" "this" {
-  count      = var.default_branch != null ? 1 : 0
-  repository = github_repository.this.name
-  branch     = var.default_branch
-}
-```
-
-2. Add variable:
-
-```hcl
-# terraform/modules/repository/variables.tf
-variable "default_branch" {
-  description = "Default branch name"
-  type        = string
-  default     = null
-}
-```
-
-3. Wire through main.tf and yaml-config.tf
+Most customization needs no code changes: new groups, rulesets, templates, and teams are all YAML. The code-level
+sections below apply when you work in a fork or a checkout of this repository, because a module installed from the
+registry cannot be edited in place.
 
 ## Creating Custom Groups
 
-Design groups based on your organization's needs:
+Design groups around your organization's needs and compose them per repository:
 
 ```yaml
-# config/groups.yml
+# config/group/custom-groups.yml
 
 # Team-specific groups
 frontend:
@@ -119,45 +29,157 @@ backend:
 # Environment groups
 production:
   rulesets:
-    - strict-main-protection
+    - template: strict-main
     - tag-protection
-
-staging:
-  rulesets:
-    - basic-main-protection
 
 # Compliance groups
 sox-compliant:
   web_commit_signoff_required: true
   rulesets:
-    - audit-trail-protection
-    - require-2-approvers
+    - release-branch-protection
 ```
 
-Then compose:
-
 ```yaml
-# config/repositories.yml
+# config/repository/payment-service.yml
 payment-service:
   description: "Payment processing service"
   groups: ["base", "backend", "production", "sox-compliant"]
 ```
 
+Groups merge in the listed order. See [[Configuration-Reference]] for the exact rules.
+
+## Creating Custom Rulesets and Templates
+
+Add rulesets under `config/ruleset/`. To make one usable with `template:`, define it in
+`config/ruleset/default-rulesets.yml`, because that is the only file Terraform reads templates from:
+
+```yaml
+# config/ruleset/default-rulesets.yml
+feature-branches:
+  target: branch
+  enforcement: active
+  conditions:
+    ref_name:
+      include:
+        - "refs/heads/feature/*"
+      exclude: []
+  rules:
+    - type: pull_request
+      parameters:
+        required_approving_review_count: 1
+```
+
+## Adding New Repository Settings
+
+This requires editing the module, so do it in a fork. To add a setting such as `new_setting`:
+
+### 1. Add a module variable
+
+`modules/repository/variables.tf`:
+
+```hcl
+variable "new_setting" {
+  description = "Description of new setting"
+  type        = bool
+  default     = false
+}
+```
+
+### 2. Use it in the resource
+
+`modules/repository/main.tf`:
+
+```hcl
+resource "github_repository" "this" {
+  # ... existing settings
+  new_setting = var.new_setting
+}
+```
+
+### 3. Pass it from the root module
+
+`main.tf`, in `module "repositories"`:
+
+```hcl
+module "repositories" {
+  # ... existing arguments
+  new_setting = each.value.new_setting
+}
+```
+
+### 4. Read it from YAML
+
+`yaml-config.tf`, in the `repositories` local:
+
+```hcl
+repositories = {
+  for repo_name, repo_config in local.repos_yaml : repo_name => {
+    # ... existing settings
+    new_setting = lookup(repo_config, "new_setting",
+      lookup(local.merged_configs[repo_name], "new_setting", false))
+  }
+}
+```
+
+### 5. Register the key with the validator
+
+Add `"new_setting"` to `VALID_GROUP_KEYS` in `scripts/validate-config.py`. Without it, the validator warns that the key is
+unknown. Repository entries accept every group key automatically.
+
+### 6. Use it in YAML
+
+```yaml
+# config/group/oss.yml
+oss:
+  new_setting: true
+
+# config/repository/my-repo.yml
+my-repo:
+  description: "My repo"
+  groups: ["oss"]
+  new_setting: true
+```
+
+## Adding New Resources
+
+To manage a per-repository resource, for example the default branch:
+
+```hcl
+# modules/repository/main.tf
+resource "github_branch_default" "this" {
+  count      = var.default_branch != null ? 1 : 0
+  repository = github_repository.this.name
+  branch     = var.default_branch
+}
+```
+
+```hcl
+# modules/repository/variables.tf
+variable "default_branch" {
+  description = "Default branch name"
+  type        = string
+  default     = null
+}
+```
+
+Then wire the variable through `main.tf` and `yaml-config.tf`, and register the key as shown above.
+
 ## Remote State Backend
 
-For team collaboration, configure remote state:
+Copy [`examples/consumer/backend.tf.example`](https://github.com/gjed/terraform-github-config-as-yaml/blob/main/examples/consumer/backend.tf.example)
+to `backend.tf` in your consumer repository and uncomment one block.
 
 ### AWS S3
 
 ```hcl
-# terraform/main.tf
+# backend.tf
 terraform {
   backend "s3" {
-    bucket         = "your-terraform-state"
+    bucket         = "your-terraform-state-bucket"
     key            = "github-org/terraform.tfstate"
     region         = "us-east-1"
     encrypt        = true
-    dynamodb_table = "terraform-locks"
+    dynamodb_table = "terraform-state-lock"
   }
 }
 ```
@@ -165,12 +187,11 @@ terraform {
 ### Terraform Cloud
 
 ```hcl
-# terraform/main.tf
 terraform {
   cloud {
     organization = "your-org"
     workspaces {
-      name = "terraform-github-config-as-yaml"
+      name = "github-config"
     }
   }
 }
@@ -179,7 +200,6 @@ terraform {
 ### Google Cloud Storage
 
 ```hcl
-# terraform/main.tf
 terraform {
   backend "gcs" {
     bucket = "your-terraform-state"
@@ -190,117 +210,89 @@ terraform {
 
 ## Importing Existing Repositories
 
-Use the `scripts/onboard-repos.sh` script to import existing repositories:
+Use `scripts/onboard-repos.sh` (see [[Using-as-a-Module]] for `--module-path` and setup):
 
 ```bash
-# List all repos in your organization
+# List all repos in your organization, optionally filtered
 ./scripts/onboard-repos.sh --list
-
-# Filter repos by name pattern
 ./scripts/onboard-repos.sh --list --filter "api-"
 
-# Generate YAML entries for specific repos
-./scripts/onboard-repos.sh --generate-yaml repo1 repo2 repo3
+# Generate YAML entries for specific repos (printed to stdout)
+./scripts/onboard-repos.sh --generate-yaml --groups "base,oss" repo1 repo2
 
-# Import repos into Terraform state (after adding to repositories.yml)
+# Import repos into Terraform state (add the YAML entries first)
 ./scripts/onboard-repos.sh --import repo1 repo2
 
-# Full onboarding: generate YAML and import in one command
-./scripts/onboard-repos.sh --generate-yaml --import repo1 repo2
-
-# Specify groups for generated YAML
-./scripts/onboard-repos.sh --generate-yaml --groups "base,oss" repo1
-
-# Dry run to see what would happen
+# Dry run
 ./scripts/onboard-repos.sh --dry-run --import repo1 repo2
 ```
 
+After importing, `terraform plan` should show no changes. If it does, fix the YAML to match the live repository.
+
 ### Manual Import
 
-For manual imports or troubleshooting:
+The import ID is the repository name, not `org/name`:
 
 ```bash
-# Import a single repository
-cd terraform
 terraform import \
-  'module.repositories["repo-name"].github_repository.this' \
-  org-name/repo-name
-
-# Import team association
-terraform import \
-  'module.repositories["repo-name"].github_team_repository.this["team-slug"]' \
-  repo-id:team-id
+  'module.github_org.module.repositories["repo-name"].github_repository.this' \
+  repo-name
 ```
+
+Drop the `module.github_org.` prefix if you use this repository directly as the root module.
 
 ## Multiple Organizations
 
-To manage multiple organizations:
-
-### Option 1: Separate workspaces
-
-```bash
-# Create workspace per org
-terraform workspace new org1
-terraform workspace new org2
-
-# Switch and apply
-terraform workspace select org1
-terraform apply -var-file=org1.tfvars
-```
-
-### Option 2: Separate directories
+The module manages one organization per root module. Use one directory and state per organization:
 
 ```text
 organizations/
 ├── org1/
-│   ├── config/
-│   └── terraform/
+│   ├── main.tf        # provider owner = "org1"
+│   └── config/
 └── org2/
-    ├── config/
-    └── terraform/
+    ├── main.tf        # provider owner = "org2"
+    └── config/
 ```
 
-## Adding Validation
+Workspaces with a shared `config/` do not work, because `config.yml` names a single organization.
 
-### YAML Schema Validation
+## Validation
 
-Create a JSON schema for your YAML files:
+### Validate Before Planning
 
-```json
-{
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "type": "object",
-  "patternProperties": {
-    "^[a-z0-9-]+$": {
-      "type": "object",
-      "required": ["description", "groups"],
-      "properties": {
-        "description": { "type": "string" },
-        "groups": {
-          "type": "array",
-          "items": { "type": "string" }
-        }
-      }
-    }
-  }
-}
+```bash
+python scripts/validate-config.py --config-dir=./config
 ```
 
-### Custom Validation Script
+The repository's `.pre-commit-config.yaml` runs this as the `validate-config` hook. See
+[[Configuration-Reference]] for what it checks. Add `--strict` to fail on warnings, such as unknown keys.
 
-Extend `scripts/validate-config.py`:
+### Extending the Validator
+
+Add a function to `scripts/validate-config.py` that returns a list of error strings, and call it from `main()`:
 
 ```python
-def validate_team_references(config):
-    """Ensure all referenced teams exist."""
-    defined_teams = set(config.get('teams', {}).keys())
-    for repo in config.get('repositories', {}).values():
-        for team in repo.get('teams', {}).keys():
-            if team not in defined_teams:
-                raise ValueError(f"Unknown team: {team}")
+def validate_team_references(repos, teams):
+    """Ensure every repository team is defined in config/team/."""
+    errors = []
+    for repo_name, repo in repos.items():
+        for team in repo.get("teams", {}):
+            if team not in teams:
+                errors.append(f"repositories: '{repo_name}' references unknown team '{team}'")
+    return errors
 ```
 
-## CI/CD Customization
+## CI/CD
+
+The module itself does not ship workflows for your configuration repository. A common setup:
+
+- Run `terraform plan -refresh=false` on pull requests, which cuts API usage by 70-80% on typical changes
+- Run a full `terraform plan` on a schedule for drift detection
+- Apply from the default branch only
+
+See the [Scaling Guide](https://github.com/gjed/terraform-github-config-as-yaml/blob/main/docs/scaling.md) for rate limits
+and example workflows.
 
 ### Add Manual Approval
 
@@ -322,26 +314,14 @@ jobs:
     # ... apply job
 ```
 
-### Add Slack Notifications
-
-```yaml
-- name: Notify Slack
-  uses: slackapi/slack-github-action@v1
-  with:
-    payload: |
-      {
-        "text": "Terraform apply completed for ${{ github.repository }}"
-      }
-  env:
-    SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK }}
-```
-
 ## Debugging
 
 ### View Parsed Configuration
 
+From a checkout of this repository, point `config_path` at your configuration and open a console:
+
 ```bash
-cd terraform
+export TF_VAR_config_path="$(pwd)/config"
 terraform console
 
 # In console:
@@ -350,17 +330,19 @@ terraform console
 > local.effective_rulesets["repo-name"]
 ```
 
+From a consumer repository, use `terraform plan` and the module outputs instead.
+
 ### Debug YAML Parsing
 
 ```bash
 # Validate YAML syntax
-python -c "import yaml; yaml.safe_load(open('config/repositories.yml'))"
+python -c "import yaml; yaml.safe_load(open('config/repository/my-repos.yml'))"
 
 # Pretty print parsed config
 python -c "
 import yaml
 import json
-config = yaml.safe_load(open('config/repositories.yml'))
+config = yaml.safe_load(open('config/repository/my-repos.yml'))
 print(json.dumps(config, indent=2))
 "
 ```
